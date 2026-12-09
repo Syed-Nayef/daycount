@@ -197,17 +197,25 @@ label.f.auto input{background:var(--soft);border-style:dashed}
 .install p{margin:0;flex:1;font-size:14px;font-weight:500}
 .dlabel{background:none;border:none;padding:4px 12px;color:var(--ink);border-radius:9px}
 .dlabel.past b{color:var(--clay)}
-.soldsum{display:flex;align-items:flex-end;gap:18px;background:var(--panel);border:1px solid var(--line);
-  border-radius:14px;padding:14px 16px}
-.soldsum .amt{margin-left:auto;font-family:var(--mono);font-size:30px;font-weight:700;
-  color:var(--green);letter-spacing:-.02em}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
-.chip{font-family:var(--mono);font-size:12px;padding:5px 10px;border-radius:999px;
-  background:var(--panel);border:1px solid var(--line);color:var(--muted)}
-.chip b{font-family:var(--sans);color:var(--ink);margin-right:5px}
-.tag{flex:0 0 auto;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
-  color:var(--green);background:var(--soft);border-radius:6px;padding:3px 6px}
-.soldline{font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:5px}
+/* Sold tab: one block per group - name | sold | total, big enough to read at a glance */
+.sgroup + .sgroup{margin-top:20px}
+.sgname{font-size:24px;font-weight:800;letter-spacing:-.02em;margin:0 2px 8px}
+.slist{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.sgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(3ch,max-content) minmax(8ch,max-content);
+  column-gap:14px;align-items:center;padding:13px 14px;
+  font-family:var(--mono);font-size:clamp(20px,5.8vw,26px);font-weight:700;line-height:1.15}
+.sgrid > span:not(:first-child){text-align:right;white-space:nowrap}
+.scols{padding-top:9px;padding-bottom:7px}
+.scols span{font-family:var(--sans);font-size:11px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--muted);font-weight:600}
+.srow{display:block;width:100%;padding:0;background:none;border:none;border-top:1px solid var(--line);
+  text-align:left;color:var(--ink)}
+.srow:active{background:var(--soft)}
+.sn{font-family:var(--sans);font-size:clamp(18px,5.4vw,22px);font-weight:700;line-height:1.2;
+  overflow-wrap:anywhere}
+.sa{color:var(--green)}
+.ssub{background:var(--soft);border-top:1px solid var(--line)}
+.ssub .sn{font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--green)}
 .histrow{display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;
   border-bottom:1px solid var(--line);padding:11px 14px;text-align:left;color:var(--ink)}
 .histrow:last-child{border-bottom:none}
@@ -258,8 +266,8 @@ var REPORT_ROWS = [
 ];
 
 var config, days, sheets, notice = "";
-var view = { tab:"counts", cat:null, editing:false, date:todayKey(), sheet:null, draft:null, soldSort:"group" };
-try { if (localStorage.getItem("daycount:soldSort") === "top") view.soldSort = "top"; } catch(e){}
+var view = { tab:"counts", cat:null, editing:false, date:todayKey(), sheet:null, draft:null };
+try { localStorage.removeItem("daycount:soldSort"); } catch(e){}   /* old sort setting, no longer used */
 var deferredInstall = null;
 
 /* ---------------- dates ---------------- */
@@ -676,57 +684,32 @@ function itemsTotal(){
 }
 function qty(n){ return String(Math.round((Number(n) || 0) * 100) / 100); }
 
-function soldRows(){
-  var rows = [];
+/* Sold tab: each group in turn, only the items that sold, in the group's own order */
+function soldTabHTML(){
+  var h = "";
   config.categories.forEach(function(k){
+    var rows = [];
     config.items.forEach(function(it){
       if (it.catId !== k.id) return;
       var c = calc(it);
-      if (c.sold > 0) rows.push({ item: it, cat: k, c: c });
+      if (c.sold > 0) rows.push({ item: it, c: c });
     });
-  });
-  if (view.soldSort === "top"){
-    rows.forEach(function(r, n){ r.n = n; });
-    rows.sort(function(a, b){
-      return (b.c.amount - a.c.amount) || (b.c.sold - a.c.sold) || (a.n - b.n);
+    if (!rows.length) return;
+
+    var pcs = 0, amt = 0;
+    h += '<section class="sgroup"><h2 class="sgname">'+esc(k.name)+"</h2>"+
+         '<div class="slist"><div class="sgrid scols"><span>Item</span><span>Sold</span><span>Total</span></div>';
+    rows.forEach(function(r){
+      pcs += r.c.sold; amt += r.c.amount;
+      h += '<button class="srow" data-a="count" data-from="sold" data-id="'+r.item.id+'">'+
+           '<span class="sgrid"><span class="sn">'+esc(r.item.name)+"</span>"+
+           '<span class="sq">'+qty(r.c.sold)+'</span><span class="sa">'+money(r.c.amount)+"</span></span></button>";
     });
-  }
-  return rows;
-}
-
-function soldTabHTML(){
-  var rows = soldRows();
-  var pieces = rows.reduce(function(s, r){ return s + r.c.sold; }, 0);
-  var h = '<div class="soldsum">'+
-          '<div class="stat"><div class="k">Items</div><div class="v">'+rows.length+"</div></div>"+
-          '<div class="stat"><div class="k">Pieces</div><div class="v">'+qty(pieces)+"</div></div>"+
-          '<div class="amt">'+money(itemsTotal())+"</div></div>";
-  h += '<div class="chips">';
-  config.categories.forEach(function(k){
-    h += '<span class="chip"><b>'+esc(k.name)+"</b>"+money(catTotal(k.id))+"</span>";
+    h += '<div class="sgrid ssub"><span class="sn">'+esc(k.name)+" total</span>"+
+         '<span class="sq">'+qty(pcs)+'</span><span class="sa">'+money(amt)+"</span></div></div></section>";
   });
-  h += "</div>";
-  if (!rows.length)
-    return h + '<div class="empty"><b>Nothing sold yet</b>'+
-               "<p>Items show up here as soon as a sale is entered in any group.</p></div>";
-
-  h += '<div class="tabs modes">'+
-       '<button class="'+(view.soldSort==="top"?"":"on")+'" data-a="sold-sort" data-id="group">Group order</button>'+
-       '<button class="'+(view.soldSort==="top"?"on":"")+'" data-a="sold-sort" data-id="top">Top sellers</button>'+
-       "</div>";
-  h += '<div class="rows">';
-  rows.forEach(function(r){
-    var showLeft = layoutOf(r.cat.id) === "inout" && r.c.counted;
-    h += '<div class="card"><button class="row" data-a="count" data-from="sold" data-id="'+r.item.id+'">'+
-         '<div class="rowtop"><span class="tag">'+esc(r.cat.name)+"</span><b>"+esc(r.item.name)+"</b>"+
-         '<span class="rowamt">'+money(r.c.amount)+"</span></div>"+
-         '<div class="soldline">'+qty(r.c.sold)+" sold &times; "+money(r.item.price)+
-         (showLeft ? " &middot; "+(r.c.left <= 0 ? '<span style="color:var(--clay)">0 left</span>'
-                                                  : qty(r.c.left)+" left") : "")+"</div></button></div>";
-  });
-  h += "</div>";
-  h += '<p class="note">Tap an item to change it. The go arrow saves and brings you back here.</p>';
-  return h;
+  return h || '<div class="empty"><b>Nothing sold yet</b>'+
+              "<p>Items show up here as soon as a sale is entered in any group.</p></div>";
 }
 
 /* run fn as if another day were open, then put the real day back */
@@ -1352,10 +1335,6 @@ document.addEventListener("click", function(ev){
 
   switch(a){
     case "tab":         view.tab = id; view.editing = false; break;
-    case "sold-sort":
-      view.soldSort = id === "top" ? "top" : "group";
-      try { localStorage.setItem("daycount:soldSort", view.soldSort); } catch(e){}
-      break;
     case "history":     view.sheet = {kind:"history"}; break;
     case "go-day":
       if (id && id <= todayKey()) view.date = id;
