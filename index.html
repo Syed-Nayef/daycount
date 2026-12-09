@@ -27,7 +27,7 @@ button{font-family:inherit;cursor:pointer}
 
 #wrap{max-width:560px;margin:0 auto;padding:calc(12px + env(safe-area-inset-top)) 14px 108px}
 
-.topbar{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.topbar{display:flex;align-items:center;gap:8px;margin-bottom:12px;min-height:35px}
 h1{font-size:26px;font-weight:800;letter-spacing:-.02em;margin:0}
 .back{background:none;border:none;color:var(--green);font-size:15px;font-weight:600;padding:6px 4px}
 .btn{background:transparent;color:var(--ink);border:1px solid var(--line);
@@ -195,6 +195,39 @@ label.f.auto input{background:var(--soft);border-style:dashed}
   border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:10px;z-index:40;
   box-shadow:0 6px 20px rgba(21,32,24,.14)}
 .install p{margin:0;flex:1;font-size:14px;font-weight:500}
+.dlabel{background:none;border:none;padding:4px 12px;color:var(--ink);border-radius:9px}
+.dlabel.past b{color:var(--clay)}
+.soldsum{display:flex;align-items:flex-end;gap:18px;background:var(--panel);border:1px solid var(--line);
+  border-radius:14px;padding:14px 16px}
+.soldsum .amt{margin-left:auto;font-family:var(--mono);font-size:30px;font-weight:700;
+  color:var(--green);letter-spacing:-.02em}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.chip{font-family:var(--mono);font-size:12px;padding:5px 10px;border-radius:999px;
+  background:var(--panel);border:1px solid var(--line);color:var(--muted)}
+.chip b{font-family:var(--sans);color:var(--ink);margin-right:5px}
+.tag{flex:0 0 auto;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;
+  color:var(--green);background:var(--soft);border-radius:6px;padding:3px 6px}
+.soldline{font-family:var(--mono);font-size:12px;color:var(--muted);margin-top:5px}
+.histrow{display:flex;align-items:center;gap:10px;width:100%;background:none;border:none;
+  border-bottom:1px solid var(--line);padding:11px 14px;text-align:left;color:var(--ink)}
+.histrow:last-child{border-bottom:none}
+.histrow.cur{background:var(--soft)}
+.histrow .hl{flex:1;min-width:0}
+.histrow .hl b{display:block;font-size:15px;font-weight:700}
+.histrow .hl span{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.histrow .hr{text-align:right}
+.histrow .hc{font-family:var(--mono);font-size:16px;font-weight:600}
+.hdiff{font-family:var(--mono);font-size:13px;font-weight:700}
+.hdiff.up{color:var(--green)}
+.hdiff.down{color:var(--clay)}
+.hdiff.flat{color:var(--muted);font-weight:500;font-family:var(--sans);font-size:12px}
+.weeksum{display:flex;gap:22px;background:var(--soft);border-radius:12px;padding:12px 14px;margin-top:12px}
+.weeksum .k{font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.weeksum .v{font-family:var(--mono);font-size:17px;font-weight:600}
+.remind{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--panel);
+  border:1px solid var(--green);border-radius:12px;padding:10px 12px;margin-bottom:14px}
+.remind p{margin:0;flex:1 1 180px;font-size:13px;line-height:1.4}
+.btn.danger.armed{background:var(--clay);color:#fff}
 </style>
 </head>
 <body>
@@ -225,7 +258,8 @@ var REPORT_ROWS = [
 ];
 
 var config, days, sheets, notice = "";
-var view = { tab:"counts", cat:null, editing:false, date:todayKey(), sheet:null, draft:null };
+var view = { tab:"counts", cat:null, editing:false, date:todayKey(), sheet:null, draft:null, soldSort:"group" };
+try { if (localStorage.getItem("daycount:soldSort") === "top") view.soldSort = "top"; } catch(e){}
 var deferredInstall = null;
 
 /* ---------------- dates ---------------- */
@@ -410,6 +444,7 @@ function render(){
   if (!cat){
     h += '<div class="tabs">'+
          '<button class="'+(view.tab==="counts"?"on":"")+'" data-a="tab" data-id="counts">Counts</button>'+
+         '<button class="'+(view.tab==="sold"?"on":"")+'" data-a="tab" data-id="sold">Sold</button>'+
          '<button class="'+(view.tab==="report"?"on":"")+'" data-a="tab" data-id="report">Shift report</button>'+
          "</div>";
   }
@@ -418,10 +453,18 @@ function render(){
   var isToday = view.date >= todayKey();
   h += '<div class="datestrip">'+
        '<button class="arrow" data-a="prev">&#8249;</button>'+
-       '<div class="dlabel"><b>'+pretty(view.date)+"</b><span>"+view.date+"</span></div>"+
+       '<button class="dlabel'+(view.date!==todayKey()?" past":"")+'" data-a="history">'+
+       "<b>"+pretty(view.date)+"</b><span>"+view.date+" &#9662;</span></button>"+
        '<button class="arrow" data-a="next"'+(isToday?" disabled":"")+'>&#8250;</button></div>';
 
   if (notice) h += '<div class="notice">'+esc(notice)+"</div>";
+
+  if (!cat && view.tab === "counts" && backupDue()){
+    h += '<div class="remind"><p>'+(lastBackupTime() ? "No backup in over a week." : "No backup saved yet.")+
+         " Save one so your counts survive a phone reset.</p>"+
+         '<button class="btn sm" data-a="snooze-backup">Later</button>'+
+         '<button class="btn sm solid" data-a="backup">Back up</button></div>';
+  }
 
   /* ---- shift report tab ---- */
   if (!cat && view.tab === "report"){
@@ -452,6 +495,16 @@ function render(){
          "rows together as you go. Entries save on their own and are kept per day.</p>";
     wrap.innerHTML = h;
     wireReport();
+    renderBar(null);
+    renderSheet();
+    renderInstall();
+    return;
+  }
+
+  /* ---- sold tab: every sold item from every group, in one list ---- */
+  if (!cat && view.tab === "sold"){
+    h += soldTabHTML();
+    wrap.innerHTML = h;
     renderBar(null);
     renderSheet();
     renderInstall();
@@ -490,7 +543,8 @@ function render(){
       if (view.editing){
         h += '<input class="nm xname" data-id="'+x.id+'" value="'+esc(x.name)+'" '+
              'placeholder="Box name">'+
-             '<button class="btn sm danger" data-a="del-extra" data-id="'+x.id+'">Remove</button>';
+             '<button class="btn sm danger" data-a="arm-del" data-next="del-extra" data-confirm="Confirm" '+
+             'data-id="'+x.id+'">Remove</button>';
       } else {
         h += '<div class="k">'+esc(x.name)+"</div>";
       }
@@ -617,10 +671,93 @@ function paintDiff(){
   document.getElementById("d-sub").textContent = diffSub();
 }
 
+function itemsTotal(){
+  return config.items.reduce(function(s,i){ return s + calc(i).amount; }, 0);
+}
+function qty(n){ return String(Math.round((Number(n) || 0) * 100) / 100); }
+
+function soldRows(){
+  var rows = [];
+  config.categories.forEach(function(k){
+    config.items.forEach(function(it){
+      if (it.catId !== k.id) return;
+      var c = calc(it);
+      if (c.sold > 0) rows.push({ item: it, cat: k, c: c });
+    });
+  });
+  if (view.soldSort === "top"){
+    rows.forEach(function(r, n){ r.n = n; });
+    rows.sort(function(a, b){
+      return (b.c.amount - a.c.amount) || (b.c.sold - a.c.sold) || (a.n - b.n);
+    });
+  }
+  return rows;
+}
+
+function soldTabHTML(){
+  var rows = soldRows();
+  var pieces = rows.reduce(function(s, r){ return s + r.c.sold; }, 0);
+  var h = '<div class="soldsum">'+
+          '<div class="stat"><div class="k">Items</div><div class="v">'+rows.length+"</div></div>"+
+          '<div class="stat"><div class="k">Pieces</div><div class="v">'+qty(pieces)+"</div></div>"+
+          '<div class="amt">'+money(itemsTotal())+"</div></div>";
+  h += '<div class="chips">';
+  config.categories.forEach(function(k){
+    h += '<span class="chip"><b>'+esc(k.name)+"</b>"+money(catTotal(k.id))+"</span>";
+  });
+  h += "</div>";
+  if (!rows.length)
+    return h + '<div class="empty"><b>Nothing sold yet</b>'+
+               "<p>Items show up here as soon as a sale is entered in any group.</p></div>";
+
+  h += '<div class="tabs modes">'+
+       '<button class="'+(view.soldSort==="top"?"":"on")+'" data-a="sold-sort" data-id="group">Group order</button>'+
+       '<button class="'+(view.soldSort==="top"?"on":"")+'" data-a="sold-sort" data-id="top">Top sellers</button>'+
+       "</div>";
+  h += '<div class="rows">';
+  rows.forEach(function(r){
+    var showLeft = layoutOf(r.cat.id) === "inout" && r.c.counted;
+    h += '<div class="card"><button class="row" data-a="count" data-from="sold" data-id="'+r.item.id+'">'+
+         '<div class="rowtop"><span class="tag">'+esc(r.cat.name)+"</span><b>"+esc(r.item.name)+"</b>"+
+         '<span class="rowamt">'+money(r.c.amount)+"</span></div>"+
+         '<div class="soldline">'+qty(r.c.sold)+" sold &times; "+money(r.item.price)+
+         (showLeft ? " &middot; "+(r.c.left <= 0 ? '<span style="color:var(--clay)">0 left</span>'
+                                                  : qty(r.c.left)+" left") : "")+"</div></button></div>";
+  });
+  h += "</div>";
+  h += '<p class="note">Tap an item to change it. The go arrow saves and brings you back here.</p>';
+  return h;
+}
+
+/* run fn as if another day were open, then put the real day back */
+function withDate(key, fn){
+  var keep = view.date;
+  view.date = key;
+  try { return fn(); } finally { view.date = keep; }
+}
+function hasReport(){
+  var s = sheetFor();
+  return REPORT_ROWS.some(function(r){ return has(s[r.id]); });
+}
+function dayHasData(key){
+  return withDate(key, function(){
+    return grandTotal() > 0 || hasReport() ||
+           config.items.some(function(i){ return calc(i).counted; });
+  });
+}
+function savedDays(){
+  var seen = {};
+  Object.keys(days).concat(Object.keys(sheets)).forEach(function(k){ seen[k] = 1; });
+  return Object.keys(seen)
+    .filter(function(k){ return /^\d{4}-\d{2}-\d{2}$/.test(k) && k <= todayKey(); })
+    .sort().reverse();
+}
+
 function renderBar(cat){
   var label, value;
   if (!cat && view.tab === "report"){ label = "Total amounts"; value = reportTotal(); }
   else if (cat){ label = cat.name + " total"; value = catTotal(cat.id); }
+  else if (view.tab === "sold"){ label = "Sold items total"; value = itemsTotal(); }
   else { label = "Day total"; value = grandTotal(); }
   document.getElementById("bar").innerHTML =
     '<div class="totalbar"><div class="in"><div>'+
@@ -759,6 +896,50 @@ function renderSheet(){
          '<button class="btn solid" style="flex:2" data-a="save-solo" data-id="'+sit.id+'">Save</button></div>';
   }
 
+  if (s.kind === "history"){
+    var all = savedDays(), shown = [];
+    for (var hi = 0; hi < all.length && shown.length < 60; hi++)
+      if (dayHasData(all[hi])) shown.push(all[hi]);
+
+    h += "<h2>Past days</h2>";
+    if (view.date !== todayKey())
+      h += '<button class="btn wide solid" data-a="go-day" data-id="'+todayKey()+'">Back to today</button>';
+
+    var wkC = 0, wkR = 0, from7 = shift(todayKey(), -6);
+    shown.forEach(function(k){
+      if (k < from7) return;
+      var t = withDate(k, function(){ return { c: grandTotal(), r: reportTotal() }; });
+      wkC += t.c; wkR += t.r;
+    });
+    h += '<div class="weeksum">'+
+         '<div><div class="k">Last 7 days &middot; counts</div><div class="v">'+money(wkC)+"</div></div>"+
+         '<div><div class="k">Shift</div><div class="v">'+money(wkR)+"</div></div></div>";
+
+    if (!shown.length){
+      h += '<p class="note">Nothing saved yet. A day shows up here once something is entered.</p>';
+    } else {
+      h += '<div class="card" style="margin-top:12px">';
+      shown.forEach(function(k){
+        var t = withDate(k, function(){ return { c: grandTotal(), r: reportTotal(), rep: hasReport() }; });
+        var g = t.r - t.c, dh;
+        if (!t.rep) dh = '<span class="hdiff flat">no shift report</span>';
+        else {
+          var hc = g > 0.004 ? "up" : (g < -0.004 ? "down" : "flat");
+          var hs = g > 0.004 ? "+" : (g < -0.004 ? "−" : "");
+          dh = '<span class="hdiff '+hc+'">'+hs+money(Math.abs(g))+"</span>";
+        }
+        h += '<button class="histrow'+(k===view.date?" cur":"")+'" data-a="go-day" data-id="'+k+'">'+
+             '<div class="hl"><b>'+pretty(k)+"</b><span>"+k+"</span></div>"+
+             '<div class="hr"><div class="hc">'+money(t.c)+"</div>"+dh+"</div></button>";
+      });
+      h += "</div>";
+    }
+    h += '<p class="note">Top figure is the counts total; under it is the shift report difference. '+
+         "Tap a day to open it.</p>"+
+         '<div class="actions"><div class="spacer"></div>'+
+         '<button class="btn solid" data-a="close">Close</button></div>';
+  }
+
   if (s.kind === "outlist"){
     h += "<h2>Out counts &mdash; "+pretty(view.date)+"</h2>";
     var any = false;
@@ -776,14 +957,14 @@ function renderSheet(){
         var c = calc(it);
         h += '<div class="sheetrow"><label>'+esc(it.name)+"</label>"+
              '<div style="width:70px;text-align:right;font-family:var(--mono);font-size:19px;'+
-             'font-weight:600;color:'+(c.counted?"var(--ink)":"var(--muted)")+'">'+
+             'font-weight:600;color:'+(c.counted?(c.left<=0?"var(--clay)":"var(--ink)"):"var(--muted)")+'">'+
              (c.counted ? c.left : "\u2014")+"</div></div>";
       });
       h += "</div>";
     });
     if (!any) h += '<p class="note">No items yet.</p>';
     h += '<p class="note">Out is what is left at close. A dash means that item has not been '+
-         "counted today.</p>"+
+         "counted today. Red means none left.</p>"+
          '<div class="actions"><div class="spacer"></div>'+
          '<button class="btn solid" data-a="close">Close</button></div>';
   }
@@ -824,7 +1005,8 @@ function renderSheet(){
          '<input id="f-price" class="num" inputmode="decimal" placeholder="0.00" value="'+esc(it?it.price:"")+'"></label>'+
          "</div>"+
          '<div class="actions">'+
-         (it?'<button class="btn danger" data-a="del-item" data-id="'+it.id+'">Delete</button>':"")+
+         (it?'<button class="btn danger" data-a="arm-del" data-next="del-item" data-confirm="Confirm delete" '+
+             'data-id="'+it.id+'">Delete</button>':"")+
          '<div class="spacer"></div><button class="btn" data-a="close">Cancel</button>'+
          '<button class="btn solid" data-a="save-item" data-id="'+(it?it.id:"")+'">Save</button></div>';
   }
@@ -851,9 +1033,13 @@ function renderSheet(){
          '<button class="'+(ff==="out"?"on":"")+'" data-a="pick-focus" data-id="out">Out</button>'+
          "</div></div>")+
          '<div class="actions">'+
-         (config.categories.length>1?'<button class="btn danger" data-a="del-cat" data-id="'+k.id+'">Delete</button>':"")+
+         (config.categories.length>1?'<button class="btn danger" data-a="arm-del" data-next="del-cat" '+
+             'data-confirm="Confirm delete" data-id="'+k.id+'">Delete</button>':"")+
          '<div class="spacer"></div><button class="btn" data-a="close">Cancel</button>'+
-         '<button class="btn solid" data-a="save-cat" data-id="'+k.id+'">Save</button></div>';
+         '<button class="btn solid" data-a="save-cat" data-id="'+k.id+'">Save</button></div>'+
+         '<p class="note" id="del-note" hidden>This removes the group, its '+
+         config.items.filter(function(i){ return i.catId===k.id; }).length+
+         " items and their counts.</p>";
   }
 
   m.innerHTML = h + "</div></div>";
@@ -887,7 +1073,9 @@ function renderSheet(){
       rd.readAsText(file);
     });
   }
-  if (s.kind === "item") setTimeout(function(){ document.getElementById("f-name").focus(); },50);
+  if (s.kind === "item") setTimeout(function(){
+    var fn = document.getElementById("f-name"); if (fn) fn.focus();
+  },50);
   if (s.kind === "cat"){
     document.getElementById("f-photo").addEventListener("change", function(ev){
       var f = ev.target.files && ev.target.files[0];
@@ -960,7 +1148,8 @@ function wireCount(itemId){
     var list = config.items.filter(function(i){ return i.catId === item.catId; });
     var at = -1;
     list.forEach(function(x, n){ if (x.id === itemId) at = n; });
-    var next = at > -1 ? list[at + 1] : null;
+    var fromSold = !!(view.sheet && view.sheet.from === "sold");
+    var next = (!fromSold && at > -1) ? list[at + 1] : null;
     saveCount(itemId);
     if (next){ view.sheet = { kind:"count", id: next.id }; renderSheet(); }
   }
@@ -1007,6 +1196,23 @@ function carryIn(itemId){
   return null;
 }
 
+function lastBackupTime(){
+  try { return localStorage.getItem("daycount:lastBackup"); } catch(e){ return null; }
+}
+function markBackedUp(){
+  try { localStorage.setItem("daycount:lastBackup", new Date().toISOString()); } catch(e){}
+}
+function backupDue(){
+  if (Object.keys(days).length < 3) return false;
+  var snooze = null;
+  try { snooze = localStorage.getItem("daycount:backupSnooze"); } catch(e){}
+  if (snooze === todayKey()) return false;
+  var last = lastBackupTime();
+  if (!last) return true;
+  var t = new Date(last).getTime();
+  return !(t > 0) || (Date.now() - t) > 7 * 24 * 3600 * 1000;
+}
+
 function exportBackup(){
   var blob = new Blob([JSON.stringify({
     format: "daycount-backup-1",
@@ -1020,6 +1226,7 @@ function exportBackup(){
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
+  markBackedUp();
   setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
 }
 
@@ -1067,7 +1274,8 @@ function wireSolo(itemId){
     var list = config.items.filter(function(i){ return i.catId === item.catId; });
     var at = -1;
     list.forEach(function(x, n){ if (x.id === itemId) at = n; });
-    var next = at > -1 ? list[at + 1] : null;
+    var fromSold = !!(view.sheet && view.sheet.from === "sold");
+    var next = (!fromSold && at > -1) ? list[at + 1] : null;
     saveSolo(itemId);
     if (next){ view.sheet = { kind:"solo", id: next.id }; renderSheet(); }
   }
@@ -1144,6 +1352,24 @@ document.addEventListener("click", function(ev){
 
   switch(a){
     case "tab":         view.tab = id; view.editing = false; break;
+    case "sold-sort":
+      view.soldSort = id === "top" ? "top" : "group";
+      try { localStorage.setItem("daycount:soldSort", view.soldSort); } catch(e){}
+      break;
+    case "history":     view.sheet = {kind:"history"}; break;
+    case "go-day":
+      if (id && id <= todayKey()) view.date = id;
+      view.sheet = null; break;
+    case "snooze-backup":
+      try { localStorage.setItem("daycount:backupSnooze", todayKey()); } catch(e){}
+      break;
+    case "arm-del":
+      t.dataset.a = t.dataset.next;
+      t.textContent = t.dataset.confirm || "Confirm delete";
+      t.classList.add("armed");
+      var dn = document.getElementById("del-note");
+      if (dn) dn.hidden = false;
+      return;
     case "home":        view.cat = null; view.editing = false; break;
     case "toggle-edit": view.editing = !view.editing; break;
     case "prev":        view.date = shift(view.date,-1); break;
@@ -1174,7 +1400,9 @@ document.addEventListener("click", function(ev){
     case "del-extra":
       config.extras = (config.extras || []).filter(function(x){ return x.id !== id; });
       saveConfig(); break;
-    case "count":       view.sheet = {kind: isSoloItem(id) ? "solo" : "count", id:id}; break;
+    case "count":
+      view.sheet = {kind: isSoloItem(id) ? "solo" : "count", id:id, from: t.dataset.from || null};
+      break;
     case "out-list":    view.sheet = {kind:"outlist"}; break;
     case "backup":      view.pending = null; view.sheet = {kind:"backup"}; break;
     case "cancel-restore": view.pending = null; break;
@@ -1186,6 +1414,7 @@ document.addEventListener("click", function(ev){
         days   = d.days   || {};
         sheets = d.sheets || {};
         saveConfig(); saveDays(); saveSheets();
+        markBackedUp();
         view.pending = null; view.sheet = null; view.cat = null;
       }
       break;
@@ -1301,8 +1530,12 @@ window.addEventListener("beforeinstallprompt", function(e){
 });
 window.addEventListener("appinstalled", function(){ deferredInstall = null; renderInstall(); });
 
+/* left open on today and the clock passed midnight -> move to the new day.
+   a past day you opened on purpose stays put. */
+var leftOnToday = true;
 document.addEventListener("visibilitychange", function(){
-  if (!document.hidden && view.date < todayKey() && !view.sheet){ view.date = todayKey(); render(); }
+  if (document.hidden){ leftOnToday = view.date === todayKey(); return; }
+  if (leftOnToday && view.date < todayKey() && !view.sheet){ view.date = todayKey(); render(); }
 });
 
 load();
